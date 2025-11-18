@@ -1,0 +1,39 @@
+
+trigger:
+  - main
+
+pool:
+  name: SelfHostedPool
+
+variables:
+  IMAGE_TAG: $(Build.BuildId)
+  ACR_NAME: productregistry98765
+  ACR_LOGIN_SERVER: productregistry98765.azurecr.io
+  PRODUCT_SERVICE: product-service
+  PRODUCT_DB: product-db
+  SUBSCRIPTION: "YOUR-SUBSCRIPTION-ID"
+
+steps:
+- checkout: self
+
+- task: AzureCLI@2
+  inputs:
+    azureSubscription: "MyServiceConnection"
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      az account show
+
+- script: |
+    mvn -f product-service/pom.xml clean package -DskipTests
+  displayName: "Build Product Service"
+
+- script: |
+    az acr login --name $(ACR_NAME)
+    docker build -t $(ACR_LOGIN_SERVER)/$(PRODUCT_SERVICE):$(IMAGE_TAG) ./product-service
+    docker push $(ACR_LOGIN_SERVER)/$(PRODUCT_SERVICE):$(IMAGE_TAG)
+  displayName: "Build and Push Docker Images"
+
+- script: |
+    az containerapp update       --name $(PRODUCT_SERVICE)       --resource-group rg-product-demo       --image $(ACR_LOGIN_SERVER)/$(PRODUCT_SERVICE):$(IMAGE_TAG)
+  displayName: "Deploy Product Service"
